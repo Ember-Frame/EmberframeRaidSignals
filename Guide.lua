@@ -873,16 +873,18 @@ local function instructions(t,personal,rows)
     if not e.demo then return end
     for _,row in ipairs(e.rows) do
         local spec=ns.calls[row.rule.id]
-        if row.rule.raidHit and db.personal~="off" and (row.live or (row.due and not row.rangeFrom)) then
+        local exact=row.live and not row.approx
+        local enabled=not row.paused and (row.live or (row.due and row.due~=row.canceledDue and not row.rangeFrom))
+        if row.rule.raidHit and db.personal~="off" and enabled then
             local remaining=(row.live or row.due)-t
             if remaining>0 and remaining<=3 and (not e.lastCall.personal or t-e.lastCall.personal>=25) then
                 local ok,low=pcall(lowHealth)
                 if db.personal=="all" or (ok and low) then
-                    call(e,"personal",row.live and "BIG DAMAGE INCOMING" or "~ BIG DAMAGE INCOMING",2,t,25,row.rule.id)
+                    call(e,"personal",exact and "BIG DAMAGE INCOMING" or "~ BIG DAMAGE INCOMING",2,t,25,row.rule.id)
                 end
             end
         end
-        if spec and (row.live or (row.due and not row.rangeFrom)) and (not row.deadline or row.deadline<t-1) then
+        if spec and enabled and (not row.deadline or row.deadline<t-1) then
             local due=row.live or (not row.last and row.early and row.early[row.i]) or row.due
             local left=due-t
             local token=row.event and ("live"..row.event) or row.i
@@ -890,17 +892,17 @@ local function instructions(t,personal,rows)
             if left>0 and left<=lead and row.warned~=token then
                 row.warned=token
                 local key=spec[1]
-                if key=="spread" and not row.live then
+                if key=="spread" and not exact then
                     if not e.lastCall.spread or t-e.lastCall.spread>=8 then
                         call(e,"soon","~ Spread soon",1,t,10,row.rule.id)
                     end
                 elseif key=="front" and e.role~="TANK" and row.rule.id==1258572 then
-                    call(e,key,row.live and "Avoid front" or "~ Avoid front",4,t,10,row.rule.id)
-                elseif row.rule.id==1302882 and not row.live then
+                    call(e,key,exact and "Avoid front" or "~ Avoid front",4,t,10,row.rule.id)
+                elseif row.rule.id==1302882 and not exact then
                     call(e,"prepare","~ SQUALL SOON • Prepare to run",3,t,10,row.rule.id)
                 elseif row.rule.id==1304936 then
-                    call(e,key,row.live and "Move 20 yd away" or "~ Move 20 yd away",4,t,6,row.rule.id)
-                elseif row.live and key~="stop" and not (key=="front" and e.role=="TANK") then
+                    call(e,key,exact and "Move 20 yd away" or "~ Move 20 yd away",4,t,6,row.rule.id)
+                elseif exact and key~="stop" and not (key=="front" and e.role=="TANK") then
                     call(e,key,spec[e.role] or spec[2],2,t,spec[3],row.rule.id)
                 end
             end
@@ -2215,35 +2217,41 @@ local function timeline(ev,arg,bootstrap)
         end
         if row then
             row.event=id;row.live=elapsed()+duration
-            row.approx=safe(v.isApproximate)==true
+            row.paused,row.pausedDue,row.canceledDue=nil,nil,nil
+            row.approx=(issecretvalue and issecretvalue(v.isApproximate)) or v.isApproximate==true
             row.nativePhase,row.highlightAt=nil,nil
             if engine.bossAudio then
                 row.nativePhase=spell and engine.eventSlots[spell]
                 if row.nativePhase=="finish" then row.finishEvent=id end
             end
 
+            if bootstrap then ns.bossState(engine,row,id,elapsed(),false,ns.timelineState(id)) end
         end
     else
         local id=safe(arg)
         if type(id)~="number" then return end
         local removed=ev=="ENCOUNTER_TIMELINE_EVENT_REMOVED"
-        if removed and engine.call and engine.call.phase=="highlight" and engine.call.eventID==id then engine.call=nil end
+        local highlight=ev=="ENCOUNTER_TIMELINE_EVENT_HIGHLIGHT"
         for _,row in ipairs(engine.rows) do
-            if row.finishEvent==id and (removed or ev=="ENCOUNTER_TIMELINE_EVENT_STATE_CHANGED") then
-                ns.bossFinish(engine,row,id,elapsed(),removed)
-            end
-            if row.event==id then
-                if ev=="ENCOUNTER_TIMELINE_EVENT_HIGHLIGHT" then
-                    if row.nativePhase=="highlight" and not row.highlightAt and engine.bossAudio then
+            if row.event==id or row.finishEvent==id then
+                if highlight then
+                    if row.event==id and not row.paused and row.nativePhase=="highlight" and not row.highlightAt and engine.bossAudio then
                         ns.bossHighlight(engine,row,elapsed())
                     end
-                elseif ev=="ENCOUNTER_TIMELINE_EVENT_REMOVED" then
-                    row.event,row.live,row.deadline,row.number,row.command=nil,nil,nil,nil,nil
-                    if engine.call and engine.call.timer and engine.call.id==row.rule.id then engine.call=nil end
-                elseif C_EncounterTimeline and C_EncounterTimeline.GetEventTimeRemaining then
-                    local left=safe(C_EncounterTimeline.GetEventTimeRemaining(id))
-                    if type(left)=="number" and left>=0 then row.live=elapsed()+left end
+                else
+                    local state
+                    if not removed then state=ns.timelineState(id) end
+                    ns.bossState(engine,row,id,elapsed(),removed,state)
+                    if row.event==id and C_EncounterTimeline and C_EncounterTimeline.GetEventTimeRemaining
+                        and (not row.paused or (state~=nil and state==Enum.EncounterTimelineEventState.Active)) then
+                        local left=safe(C_EncounterTimeline.GetEventTimeRemaining(id))
+                        if type(left)=="number" and left>=0 then
+                            row.paused,row.pausedDue=nil,nil
+                            row.live=elapsed()+left
+                        end
+                    end
                 end
+                return
             end
         end
     end

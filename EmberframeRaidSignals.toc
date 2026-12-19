@@ -4,7 +4,7 @@
 ## Title: Emberframe Raid Signals
 ## Notes: Personal warnings, boss casts and adaptive timers for Onyxia, Hyjal Summit and The Barrow Deeps.
 ## Notes-deDE: Persönliche Warnungen, Abstände und Zeitbalken für Schlachtzüge.
-## Version: 0.2.2-beta.1
+## Version: 0.2.3-beta.3
 ## SavedVariablesPerCharacter: EmberframeRaidSignalsDB
 Language.lua
 Encounters.lua

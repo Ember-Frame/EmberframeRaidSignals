@@ -200,23 +200,33 @@ function ns.bossHighlight(e,row,t)
 end
 -- The bar may expire a frame before its final state arrives. Keep the
 -- event ID on its existing row. Removal alone does not mean success.
-function ns.bossFinish(e,row,id,t,removed)
-    local states=Enum and Enum.EncounterTimelineEventState
+function ns.timelineState(id)
     local read=C_EncounterTimeline and C_EncounterTimeline.GetEventState
-    if removed then row.finishEvent=nil;return end
-    if not states or not states.Finished or not read or e.finishUnavailable then return end
+    if not read or not (Enum and Enum.EncounterTimelineEventState) then return end
     local ok,value=pcall(read,id)
-    if not ok then e.finishUnavailable=true;return end
-    value=safe(value)
-    if not value or (value~=states.Finished and value~=states.Canceled) then return end
-    row.finishEvent=nil
-    -- Retire only this instance. Never reactivate its countdown from a stale
-    -- remaining-time sample delivered alongside a terminal state.
+    if ok then return safe(value) end
+end
+
+function ns.bossState(e,row,id,t,removed,state)
+    local states=Enum and Enum.EncounterTimelineEventState
+    local finished=state~=nil and state==states.Finished
+    local paused=state~=nil and state==states.Paused
+    local terminal=removed or finished or (state~=nil and state==states.Canceled)
+    if not terminal and not paused then return end
+    local notify=row.finishEvent==id and finished
+    if terminal and row.finishEvent==id then row.finishEvent=nil end
     if row.event==id then
-        row.event,row.live,row.deadline,row.number,row.command=nil,nil,nil,nil,nil
-        if e.call and e.call.timer and e.call.id==row.rule.id then e.call=nil end
+        -- Preserve the event identity on pause, suppress its matching estimate
+        -- on cancellation, and leave the next occurrence alone.
+        local due=row.live or row.pausedDue
+        if terminal and due and row.due and math.abs(row.due-due)<=4 then row.canceledDue=row.due end
+        row.paused,row.pausedDue=paused or nil,paused and due or nil
+        row.live,row.when,row.deadline,row.number,row.command=nil,nil,nil,nil,nil
+        if terminal then row.event=nil end
+        if e.call and ((e.call.timer and e.call.id==row.rule.id) or
+            (e.call.phase=="highlight" and e.call.eventID==id)) then e.call=nil end
     end
-    if value==states.Finished then
+    if notify then
         caption(e,row,t,"finish",id)
     end
 end

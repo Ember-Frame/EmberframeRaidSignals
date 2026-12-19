@@ -135,6 +135,7 @@ function ns.onyTimers(e,stage,t,spell)
         predict(e.map[18392])
         predict(e.map[1298428])
         predict(e.map[1298437])
+        predict(e.map[1297517])
         if not spell and e.map[22686] and not e.map[22686].last then predict(e.map[22686],t+14.60) end
     end
 end
@@ -709,9 +710,13 @@ function Engine:view(now)
         end
         if row.live and row.live<now then row.live,row.event=nil,nil end
         local tell=row.tell and row.tell>=now and row.tell
-        row.when=row.live or tell or row.due
+        local predicted=not row.paused and row.due~=row.canceledDue and row.due or nil
+        if not self.demo and self.profile.id==1084 and row.rule.id==1297517 and self.stage~=2 then
+            predicted=nil
+        end
+        row.when=row.live or tell or predicted
         row.open=nil
-        row.windowed=row.rangeFrom and row.due and not row.live and not tell
+        row.windowed=row.rangeFrom and predicted and not row.live and not tell
         if row.windowed then
             row.open=now>=row.rangeFrom
             row.when=row.open and row.rangeUntil or row.rangeFrom
