@@ -1,0 +1,24 @@
+## Interface: 16001
+## Author: Emberframe
+## OptionalDeps: ForeverRaidGuide
+## Title: Emberframe Raid Signals
+## Notes: Personal warnings, boss casts and adaptive timers for Onyxia, Hyjal Summit and The Barrow Deeps.
+## Notes-deDE: Persönliche Warnungen, Abstände und Zeitbalken für Schlachtzüge.
+## Version: 0.2.2-beta.1
+## SavedVariablesPerCharacter: EmberframeRaidSignalsDB
+Language.lua
+Encounters.lua
+Samples.lua
+Mechanics.lua
+Raid.lua
+Engine.lua
+Audio.lua
+BossAudio.lua
+Coach.lua
+Arc.lua
+Assist.lua
+Views.lua
+Settings.lua
+Quick.lua
+Hazards.lua
+Guide.lua

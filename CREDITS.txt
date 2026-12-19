@@ -1,0 +1,19 @@
+Emberframe Raid Signals
+Independent, free add-on by Emberframe. AI tools assisted development,
+translation, sound design and procedural artwork.
+
+The gameplay engine was adapted from the author's private raid tools.
+Encounter estimates use local combat observations and timing analysis
+of public raid fights viewed on Warcraft Logs. No raw log,
+player identifiers, third-party guide or external encounter catalogue is
+distributed. Spell names, game terminology and UI icons belong to their
+respective owners. Icons are requested from the running game.
+
+The included English and German speech was newly synthesized offline
+using Piper and the rhasspy/piper-voices models en_US-ljspeech-medium
+and de_DE-thorsten-medium. Thanks to Keith Ito, the LJ Speech Dataset
+and LibriVox (public domain) and Thorsten Voice (CC0 recordings).
+The models and speech engine are not included.
+The signal tones and sirens use synthesized oscillators. The UI textures
+were drawn procedurally for this edition. No affiliation or endorsement
+by the game publisher, dataset contributors or tool developers is implied.
