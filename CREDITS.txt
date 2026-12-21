@@ -3,8 +3,8 @@ Independent, free add-on by Emberframe. AI tools assisted development,
 translation, sound design and procedural artwork.
 
 The gameplay engine was adapted from the author's private raid tools.
-Encounter estimates use local combat observations and timing analysis
-of public raid fights viewed on Warcraft Logs. No raw log,
+The schedule for this edition was rebuilt offline from local combat logs.
+Live events and local observations can adjust estimates during play. No raw log,
 player identifiers, third-party guide or external encounter catalogue is
 distributed. Spell names, game terminology and UI icons belong to their
 respective owners. Icons are requested from the running game.

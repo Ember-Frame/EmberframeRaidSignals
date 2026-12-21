@@ -199,7 +199,7 @@ function ns.checkTeam(e,t,call,unitToken,observeFix)
  end
 end
 local phases={
- [1269047]={"wisps","Kill wisps",2},[1269150]={"spreadnow","Wild Form • Spread",3},
+ [1269047]={"spirit","Kill Wild Spirits",2},[1269150]={"spreadnow","Wild Form • Spread",3},
  [1270648]={"burst","Burst now",1},[1293889]={"burst","CRYSTALLIZE • BURST NOW",2},
  [1271632]={"phase","Watch the shield",1},[1291019]={"spreadnow","Spread now",1},
  [1289136]={"phase","Cat • Watch bleeds",1},[1289137]={"phase","Bear • Cover tank",1}
@@ -211,6 +211,7 @@ function ns.phase(e,id,t,call)
     if (e.stage or 1)>=data[3] then return end
     e.stage=data[3]
     if id==1269150 and not e.wildAt then
+        ns.endLizard(e)
         -- Health can confirm the phase, but does not give a cast start time.
         local m=e.map[1269624]
         if m then m.due,m.rangeFrom,m.rangeUntil,m.period,m.times=nil,nil,nil,nil,{} end
@@ -224,8 +225,9 @@ function ns.phase(e,id,t,call)
     end
  end
  e.phaseAt,e.phaseId=t,id
- e.phaseText=data[2]
- e:alert("phase",data[2],3,t,4)
+ local rule=id==1269150 and e.map[id] and e.map[id].rule
+ e.phaseText=rule and (rule[e.role] or rule.action) or data[2]
+ e:alert("phase",e.phaseText,3,t,4)
  if id~=1291019 and not ns.calls[id] then call(e,data[1],data[2],4,t,6,id) end
 end
 local function onyStage(e,stage,t,call,spell)
@@ -235,7 +237,10 @@ local function onyStage(e,stage,t,call,spell)
  local tank=e.role=="TANK"
  local heal=e.role=="HEALER"
  if stage==2 then
-    call(e,tank and "phase" or "spreadnow",tank and "Air • Pick up whelps" or heal and "Air • Spread and heal" or "Air • Spread and kill adds",4,t,2)
+    -- A first Deep Breath already issues the urgent flight-path instruction.
+    if spell~=1297517 then
+        call(e,tank and "phase" or "spreadnow",tank and "Air • Pick up whelps" or heal and "Air • Spread and heal" or "Air • Spread and kill adds",4,t,2)
+    end
  else
     e.fireball=nil
     if e.call and e.call.id==18392 then e.call=nil end
@@ -294,7 +299,12 @@ function ns.healthPhase(e,t,call)
  if not UnitHealth or not UnitHealthMax or not UnitName then return end
  local id=e.profile.id
  if id~=1084 and id~=3349 and id~=3483 and id~=3487 and id~=3486 then return end
- if safe(UnitName("boss1"))~=e.profile.name then return end
+ -- The encounter is The Wild King, the single boss unit is Valdrus Blackthorne.
+ if id~=3349 and safe(UnitName("boss1"))~=e.profile.name then return end
+ if id==3349 and UnitCreatureID then
+    local actor=safe(UnitCreatureID("boss1"))
+    if actor and actor~=250079 then return end
+ end
  local hp,cap=safe(UnitHealth("boss1")),safe(UnitHealthMax("boss1"))
  if not hp or not cap or hp<=0 or cap<=0 then return end
  local pct=hp*100/cap
@@ -324,10 +334,15 @@ function ns.healthPhase(e,t,call)
     return
  end
  if id==3349 then
-    local key=pct<=45 and 1269150 or pct<=60 and 1269047
+    if pct<=85 and not e.dreamStarted and e.map[1269045] then
+        e.dreamStarted=true
+        if pct>65 and not e.map[1269045].last then call(e,"alert","Dreamfall • Raid damage",3,t,10,1269045) end
+    end
+    local key=pct<=45 and 1269150 or pct<=65 and 1269047
     if key and e.map[key] and (e.stage or 1)<phases[key][3] then
         ns.phase(e,key,t,call)
-        if key==1269150 then call(e,"spreadnow","Wild Form • Spread",4,t,8,key) end
+        if key==1269150 then call(e,"spreadnow",e.phaseText,4,t,8,key)
+        elseif key==1269047 then call(e,"alert","Kill Wild Spirits",4,t,8,key) end
     end
  elseif pct<=30 and not e.stage then
     e.stage=2
@@ -383,9 +398,57 @@ local function assignedTank(unit,i)
     end
     if GetPartyAssignment and safe(GetPartyAssignment("MAINTANK",unit))==true then return true end
 end
-local function tankState(f,_,unit)
+-- Only the assigned partner's UNIT_AURA can request a swap check. Recheck
+-- both auras once on the next draw, never infer a clean tank from hidden data.
+local bleed=1269603
+local function bleedState(e,unit)
+    local unknown=false
+    for i=1,40 do
+        local a,ok=ns.harmfulAt(e,unit,i)
+        if not ok then return nil end
+        if not a then
+            if not unknown then return false end
+            return nil
+        end
+        local id=safe(a.spellId)
+        if id==bleed then return true end
+        if not id then unknown=true end
+    end
+end
+local function partnerAura(e,u,raw)
+    if e.wildPartner~=u then return end
+    local delta=ns.readableTable(raw)
+    if not delta or safe(delta.isFullUpdate) then return end
+    local added=ns.readableTable(delta.addedAuras)
+    if not added then return end
+    for i=1,#added do
+        local a=ns.readableTable(added[i])
+        if a and safe(a.spellId)==bleed and safe(a.isHelpful)~=true then
+            e.checkPartner,e.wake=true,true
+            return
+        end
+    end
+end
+function ns.wildSwap(e,t,call,dead)
+    local u=e.wildPartner
+    local cleared=e.bleedCleared
+    e.checkPartner,e.bleedCleared=nil,nil
+    if dead or not u or e.tankSlots~=1 or e.rosterPending or not UnitIsUnit
+       or safe(UnitIsDeadOrGhost(u))~=false or safe(UnitIsDeadOrGhost("player"))~=false
+       or (UnitIsConnected and safe(UnitIsConnected(u))~=true)
+       or safe(UnitIsUnit("player",u))~=false then return end
+    if e.bleedInstance or e.cues["Dire Laceration"] or bleedState(e,"player")~=false then return end
+    local other=bleedState(e,u)
+    if other==true and safe(UnitIsUnit("boss1target",u))==true then
+        call(e,"swap","TAUNT NOW",7,t,4,bleed)
+    elseif cleared and other==false and safe(UnitIsUnit("boss1target",u))==true then
+        call(e,"raidping","BLEED CLEAR • READY TO SWAP",4,t,4,bleed)
+    end
+end
+local function tankState(f,event,unit,delta)
     local e=f.raidEngine
     if not e or safe(unit)~=f.raidUnit then return end
+    if event=="UNIT_AURA" then partnerAura(e,unit,delta);return end
     local dead=safe(UnitIsDeadOrGhost(f.raidUnit))
     if dead==nil then e.tankOpaque=true;return end
     if dead==f.dead then return end
@@ -403,6 +466,7 @@ function ns.clearTankWatch()
         if f.raidEngine then
             f:UnregisterEvent("UNIT_HEALTH")
             f:UnregisterEvent("UNIT_FLAGS")
+            f:UnregisterEvent("UNIT_AURA")
             f.raidEngine,f.dead=nil,nil
         end
     end
@@ -415,6 +479,10 @@ function ns.watchRaidTanks(e)
     end
     local n=math.min(40,safe(GetNumGroupMembers()) or 0)
     local roles={}
+    -- Reuse the assigned tanks from this roster event for short Chain windows.
+    e.chainTanks=e.profile.id==3349 and e.map[1269904] and roles or nil
+    e.chainNear,e.chainReadAt=nil,nil
+    e.wildPartner,e.checkPartner,e.bleedCleared=nil,nil,nil
     e.tankSlots=0
     e.tankTargets={}
     for i=1,n do
@@ -439,10 +507,19 @@ function ns.watchRaidTanks(e)
             f.dead=safe(UnitIsDeadOrGhost(u))
         end
     end
+    if e.profile.id==3349 and e.role=="TANK" and e.tankSlots==1 and e.map[bleed]
+       and ns.enabled(e.db,3349,"me:1269603") then
+        e.wildPartner=next(roles)
+    end
     for u,f in pairs(tankFrames) do
+        if roles[u] and e.profile.id==3349 then
+            if u==e.wildPartner then f:RegisterUnitEvent("UNIT_AURA",u)
+            else f:UnregisterEvent("UNIT_AURA") end
+        end
         if f.raidEngine and not roles[u] then
             f:UnregisterEvent("UNIT_HEALTH")
             f:UnregisterEvent("UNIT_FLAGS")
+            f:UnregisterEvent("UNIT_AURA")
             f.raidEngine,f.dead=nil,nil
         end
     end

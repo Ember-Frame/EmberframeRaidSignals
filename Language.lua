@@ -1,6 +1,15 @@
 if ... and ForeverRaidGuidePanel and not EmberframeRaidSignalsPanel then return end
 local _,ns=...
 local words={
+    ["Dreamfall • Raid damage"]="Traumsturz • Raidschaden",
+    ["TAUNT NOW"]="JETZT SPOTTEN",
+    ["BLEED CLEAR • READY TO SWAP"]="BLUTUNG WEG • WECHSEL BEREIT",
+    ["BLEED • CALL FOR SWAP"]="BLUTUNG • WECHSEL ANSAGEN",
+    ["2 STACKS • DEFENSIVE NOW"]="2 STAPEL • JETZT SCHÜTZEN",
+    ["CHAIN LIGHTNING • SPREAD"]="KETTENBLITZ • ABSTAND",
+    ["RUN AWAY"]="LAUF WEG",
+    ["Kill Wild Spirits"]="Wildgeister töten",
+
     ["Spread out."]="Abstand halten.",
     ["Move away from the group"]="Raus aus der Gruppe",
     ["Watch marked players."]="Markierte Spieler im Blick behalten.",
@@ -1027,8 +1036,8 @@ local words={
     ["STUN ADDS"]="ADDS BETÄUBEN",
     ["STUN AND KILL SOULS"]="SEELEN BETÄUBEN UND TÖTEN",
     ["STUN AND KITE BEAR"]="BÄR BETÄUBEN UND KITEN",
-    ["STUN BRAMBLES"]="DORNEN BETÄUBEN",
-    ["STUN BRAMBLES. FOLLOW LIGHTNING ASSIGNMENTS."]="DORNEN BETÄUBEN. BLITZPLÄTZE EINHALTEN.",
+    ["KILL BRAMBLES NOW"]="RANKEN SOFORT TÖTEN",
+    ["KILL BRAMBLES. FOLLOW LIGHTNING ASSIGNMENTS."]="RANKEN TÖTEN. BLITZPLÄTZE EINHALTEN.",
     ["STUN THE BEAR"]="BÄREN BETÄUBEN",
     ["STUNNED • NEED HELP"]="BETÄUBT • BRAUCHE HILFE",
     ["SUMMON TEARS"]="TRÄNEN BESCHWÖREN",
@@ -1106,7 +1115,7 @@ local words={
     ["Storm Leap"]="Sturmsprung",
     ["Stun adds"]="Adds betäuben",
     ["Stun and kill souls"]="Seelen betäuben und töten",
-    ["Stun brambles. Follow lightning assignments."]="Dornen betäuben. Blitzplätze einhalten.",
+    ["Kill brambles. Follow lightning assignments."]="Ranken töten. Blitzplätze einhalten.",
     ["Stunned • Need help"]="Betäubt • Brauche Hilfe",
     ["Summon Tears"]="Tränen beschwören",
     ["Summon Totem"]="Totem beschwören",
@@ -1285,6 +1294,12 @@ local words={
     ["Watch the transition"]="Phasenwechsel beachten",
     ["Watch threat"]="Bedrohung beachten",
     ["Watching boss casts"]="Achte auf Bosszauber",
+    ["Dreamfall ~85%"]="Traumsturz ~85%",
+    ["Spirits ~65%"]="Geister ~65%",
+    ["Wild Form ~45%"]="Wildform ~45%",
+    ["Chain • Spread"]="Blitz • Abstand",
+    ["Dodge breath"]="Atem meiden",
+    ["Live events only"]="Nur Live-Ereignisse",
     ["Watching casts"]="Achte auf Zauber",
     ["Water Totem"]="Wassertotem",
     ["Well of Sorrow"]="Brunnen des Kummers",
@@ -1334,6 +1349,7 @@ local function part(s)
     return s
 end
 local function phrase(s)
+    if ns.tacticDE and ns.tacticDE[s] then return ns.tacticDE[s] end
     if words[s] then return words[s] end
     if s:sub(1,2)=="~ " then return "~ "..phrase(s:sub(3)) end
     local color,text,reset=s:match("^(|c%x%x%x%x%x%x%x%x)(.-)(|r)$")
@@ -1353,5 +1369,5 @@ local function phrase(s)
 end
 function ns.L(s)
     if not ns.de or (issecretvalue and issecretvalue(s)) or type(s)~="string" or s=="" then return s end
-    return words[s] or phrase(s)
+    return (ns.tacticDE and ns.tacticDE[s]) or words[s] or phrase(s)
 end

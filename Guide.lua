@@ -161,6 +161,7 @@ local function makeWarning(i,standalone)
 end
 for i=1,5 do makeWarning(i) end
 local spoken={
+ [1269045]="dream",
  [1311134]="stacks",[1293569]="flood",[1292328]="poison",[1305867]="pulse",
  [1292397]="bombs",[1292375]="charm",[1295752]="orb",[1292396]="knives",
  [1285606]="avatar",[1292832]="sonya",[1292989]="shadows",[1295984]="portal",
@@ -178,7 +179,8 @@ local spoken={
 local function call(e,key,text,level,now,delay,id,timer,combinedClip)
     if (e.lite and key~="fireball" and key~="boulder" and key~="expiry" and key~="safe" and key~="fixate") then return end
     -- Different mechanics can share the generic alert sound.
-    local throttle=timer and id or key=="alert" and id and (id==1292327 or ns.calls[id] or ns.raidHints[id]) and id or key
+    local tactical=id and ns.calls[id] and ns.calls[id].tactic
+    local throttle=(timer or tactical) and id or key=="alert" and id and (id==1292327 or ns.calls[id] or ns.raidHints[id]) and id or key
     if e.lastCall[throttle] and now-e.lastCall[throttle]<delay then return end
     if e.call and e.call.expires>now and e.call.level>=level then return end
     if timer then
@@ -214,7 +216,18 @@ local function call(e,key,text,level,now,delay,id,timer,combinedClip)
         elseif key=="alert" or key=="raidping" or key=="soon" or key=="risk"
             or (key=="prepare" and id==1311134) or (key=="movenow" and id==1297517) then cue=spoken[id] end
     end
-    if not (e.silent and level<5) then ns.sound(db,sound,level,key=="fireball" and id or nil,preview,nil,cue) end
+    local row=id and e.map[id]
+    if row and row.rule.tactic and not e.demo then
+        -- Keep personal instructions, kicks, countdowns and combined warnings separate.
+        if combinedClip=="actclosetank" then cue=combinedClip
+        elseif key=="raidping" or ns.calls[id] and key==ns.calls[id][1] or id==18435 and key=="front"
+            or id==1297517 and key=="movenow" then
+            cue=row.timerVoice
+            if row.timerAt and now-row.timerAt<5 or row.warningAt and now-row.warningAt<2.5
+                or row.highlightAt and now-row.highlightAt<4 then return end
+        end
+    end
+    if not (e.silent and (level<5 or id==1269868)) then ns.sound(db,sound,level,key=="fireball" and id or nil,preview,nil,cue) end
 end
 local mover=CreateFrame("Frame",nil,UIParent)
 mover:SetSize(350,54)
@@ -265,7 +278,7 @@ for i=1,3 do
     urgentBars[i]=f
 end
 local function confidence(f,row)
-    local mode=row.live and not row.approx and 1 or (row.last or row.linked or row.inferred) and 2 or 3
+    local mode=row.hint and 2 or row.live and not row.approx and 1 or (row.last or row.linked or row.inferred) and 2 or 3
     if f.confidenceMode==mode then return end
     f.confidenceMode=mode
     if mode==1 then f.left:SetTextColor(.43,.92,.62)
@@ -279,7 +292,7 @@ local function imminent(rows,t)
         for i=front+1,#rows do
             local row=rows[i]
             if front==3 or row.when>t+5 then break end
-            if not row.open and not row.windowed and (pass==2 or row.live) then
+            if not row.hint and not row.open and not row.windowed and (pass==2 or row.live) then
                 front=front+1
                 if i~=front then table.insert(rows,front,table.remove(rows,i)) end
             end
@@ -288,7 +301,7 @@ local function imminent(rows,t)
     local count=0
     for i,f in ipairs(urgentBars) do
         local row=rows[i]
-        if row and row.when-t<=5 and not row.open and not row.windowed then
+        if row and not row.hint and row.when-t<=5 and not row.open and not row.windowed then
             local left=row.when-t
             count=i
             if f.current~=row.rule then
@@ -503,12 +516,12 @@ end
 function ns.gloomUnit(e,unit,t,npc)
     if not unit or e.gloomLocked or t>65 or e.demo or e.lite then return end
     npc=npc or actorID(unit)
-    if npc==265113 and t<16 and not e.gloomOffset then
+    if npc==265113 and t<16 and not e.gloomWaiting then
         if UnitAffectingCombat and safe(UnitAffectingCombat(unit))==false then return end
-        e:gloomStart(40.82,false)
+        e:gloomStart(nil,false)
     elseif npc==250070 and UnitAffectingCombat and safe(UnitAffectingCombat(unit)) then
         if t<6 then e:gloomStart(0,true)
-        elseif e.gloomOffset and t>=20 and t<=50 then e:gloomStart(t,true) end
+        elseif e.gloomWaiting and t>=6 then e:gloomStart(t,true) end
     end
 end
 local raidActors={
@@ -742,8 +755,8 @@ local function countdown(t,busy)
     local handoff=best.live and best.highlightAt and t-best.highlightAt<6
     engine.silent=handoff or (id~=1304936 and (left>2 or spec[1]=="spread") and db.countdown and (db.audio or 'voice')=='voice')
     if left<=2 and not best.command then
-        local command=spec[2]
-        if spec[1]=="spread" then command="SPREAD NOW"..(command:match(" (%d+ yd)") and "  "..command:match(" (%d+ yd)") or "") end
+        local command=spec[engine.role] or spec[2]
+        if not spec.tactic and spec[1]=="spread" then command="SPREAD NOW"..(command:match(" (%d+ yd)") and "  "..command:match(" (%d+ yd)") or "") end
         if not engine.demo and best.timerVoice and spec[1]=="alert" then
             if not best.timerAt or t-best.timerAt>5 then
                 call(engine,"alert",best.approx and best.timerEstimate or best.timerText,4,t,0,id,best)
@@ -783,7 +796,7 @@ local function timerAdvice(e,rows,t)
         local left=at-t
         if left>4 then break end
         local id=row.rule.id
-        if row.timerVoice and not row.open and left>.12 and left<=row.timerLead
+        if not row.hint and row.timerVoice and not row.open and left>.12 and left<=row.timerLead
             and not (e.orbStopped and not row.live and (id==1295752 or id==1296873 or id==1296945))
             and not (e.profile.id==1084 and not row.live and
                 ((e.stage==2 and (id==18500 or id==18435)) or
@@ -815,6 +828,24 @@ local function timerAdvice(e,rows,t)
 end
 local function instructions(t,personal,rows)
     local e=engine
+    -- A short, confirmed stun cast can share the screen with a personal
+    -- effect. Ground hazards, fixates and tank swaps retain their priority.
+    if e.pending and e.pending.id==1269868 then
+        local at=e.pending.at
+        e.pending=nil
+        local row=e.map[1269868]
+        if row and t-at<1 and e.slamUntil and t<e.slamUntil then
+            local recent=row.timerAt and t-row.timerAt<4 or row.warningAt and t-row.warningAt<3
+                or row.highlightAt and t-row.highlightAt<4 or e.lastCall[1269868] and t-e.lastCall[1269868]<4
+            local silent=e.silent
+            if recent then e.silent=true end
+            call(e,"away",row.rule.action,5,t,0,1269868)
+            e.silent=silent
+            if e.call and e.call.id==1269868 then
+                e.call.deadline,e.call.expires=e.slamUntil,e.slamUntil
+            end
+        end
+    end
     if personal then
         e.castVoice=nil
         if e.pending and ns.calls[e.pending.id][1]=="stop" and e.casting and e.casting.id==e.pending.id and e.casting.ends>t then
@@ -861,13 +892,13 @@ local function instructions(t,personal,rows)
             if e.casting and e.casting.id==pending.id and e.casting.ends>t then pcall(ns.kick,e,e.casting,t,call) end
             return
         end
-        if e.role=="TANK" and key=="front" then return end
+        if e.role=="TANK" and key=="front" and not (spec.tactic and spec.TANK) then return end
         local message=pending.combined or spec[e.role] or spec[2]
         local row=e.map[pending.id]
         local duplicate=row and row.timerAt and t-row.timerAt<5 and not pending.combined
-            and (key=="alert" or key=="front" and pending.id==1322304)
+            and (key=="alert" or spec.tactic or key=="front" and pending.id==1322304)
         if not duplicate then
-            call(e,key,key=="spread" and message:gsub("Spread out","SPREAD NOW") or message,3,t,spec[3],pending.id)
+            call(e,key,key=="spread" and message:gsub("Spread out","SPREAD NOW") or message,pending.id==1270498 and 4 or 3,t,spec[3],pending.id)
         end
     end
     if not e.demo then return end
@@ -1059,6 +1090,7 @@ local function updateWarnings(t,rows)
             elseif not duplicate then active[#active+1]=engine.call end
         end
     end
+    if engine.checkPartner or engine.bleedCleared then ns.wildSwap(engine,t,call,dead) end
     if engine.tankPending or engine.tankAlert then ns.showTankDeath(engine,t,active,dead) end
     ns.fx(engine,t,dead,ground,expires and expires-t<=5 and expires or engine.ringDue)
     local shift=(hazard and 76 or 0)
@@ -1116,7 +1148,7 @@ local function updateWarnings(t,rows)
                     end
                 end
                 if v.rule then
-                    if not v.spoken and not (v.rule.voice=="personal" and db.personal=="off") then
+                    if not v.spoken and not v.doubleBleed and not (v.rule.voice=="personal" and db.personal=="off") then
                         v.spoken=true
                         -- A removal is distinct from the original native aura sound.
                         local soundID=v.id
@@ -1374,7 +1406,12 @@ local function draw(t,alertsOnly)
     if not alertsOnly and not engine.lite then rows=engine:view(t) end
     updateWarnings(t,rows)
     drawBadges(t)
-    if engine.lite then return end
+    if engine.lite then
+        if engine.pullBadge and t>=4 then
+            title:Hide();clock:Hide();engine.pullBadge=nil
+        end
+        return
+    end
     drawCast(t)
     -- Cast and aura events can wake the alerts without rebuilding the timer stack.
     if alertsOnly then return end
@@ -1390,7 +1427,23 @@ local function draw(t,alertsOnly)
         engine.clockSecond=second
         clock:SetText(("%d:%02d"):format(math.floor(t/60),math.floor(t%60)))
     end
-    if #rows==0 and engine.emptyBars then return end
+    -- Only a phase hint, never a countdown from pull or a synthetic cast.
+    local hint
+    if #rows==0 and not preview then
+        if engine.profile.id==3349 then
+            local phase=engine.stage or 1
+            if phase>=3 then
+                hint=ns.wildHint(engine,t)
+            elseif phase==2 then
+                if engine.map[1269150] then hint="Wild Form ~45%" end
+            elseif not engine.dreamStarted and engine.map[1269045] and not engine.map[1269045].last then
+                hint="Dreamfall ~85%"
+            elseif engine.map[1269047] then hint="Spirits ~65%" end
+        elseif engine.profile.id==3348 and engine.map[1315237] then hint="Dodge breath"
+        elseif engine.profile.id==3488 then hint="Live events only" end
+    end
+    if #rows==0 and engine.emptyBars and engine.barHint==hint then return end
+    engine.barHint=hint
     engine.emptyBars=#rows==0
     title:Show();clock:Show()
     cap:SetShown(db.iceDesign==true)
@@ -1400,7 +1453,7 @@ local function draw(t,alertsOnly)
         local row=rows[i+skip]
         if row then
             local left=row.when-t
-            local hot=not row.open and not row.windowed and left<=5
+            local hot=not row.hint and not row.open and not row.windowed and left<=5
             local h=(hot or db.iceDesign) and 23 or 20
             if f.height~=h or f.y~=y then
                 f.height,f.y=h,y
@@ -1441,8 +1494,9 @@ local function draw(t,alertsOnly)
             if row.open then f.left:SetText(ns.L("WINDOW"))
             elseif row.windowed then f.left:SetText(("%d-%ds"):format(math.floor(left),math.ceil(row.rangeUntil-t)))
             else f.left:SetText((row.live and not row.approx and "%.1fs" or "~%.1fs"):format(left)) end
-            f:SetValue(math.min(30,left*(hot and 6 or 1)))
-            if row.open or row.windowed then f:SetStatusBarColor(.47,.31,.11)
+            f:SetValue(math.min(30,left*((hot or row.hint) and 6 or 1)))
+            if row.hint then f:SetStatusBarColor(.68,.46,.07)
+            elseif row.open or row.windowed then f:SetStatusBarColor(.47,.31,.11)
             elseif hot then f:SetStatusBarColor(.83,.17,.12)
             elseif db.iceDesign then f:SetStatusBarColor(.22,.79,1)
             elseif left<=9 then f:SetStatusBarColor(.56,.36,.1)
@@ -1457,7 +1511,7 @@ local function draw(t,alertsOnly)
         f.y=nil
         f:SetValue(0)
         f.current,f.labelRule=nil,nil;f.spell:SetTexture(nil)
-        f.name:SetText(ns.L("Watching casts"))
+        f.name:SetText(ns.L(hint or "Watching casts"))
         f.left:SetText("")
         f:Show()
     end
@@ -1553,6 +1607,13 @@ local function begin(id,test)
     if engine.lite then
         engine.emptyBars=true
         title:Hide();clock:Hide();cap:Hide()
+        if engine.lite then
+            engine.pullBadge=true
+            title:SetText(ns.L(engine.profile.name))
+            title:SetTextColor(.82,.92,1)
+            clock:SetText("Lite")
+            title:Show();clock:Show()
+        end
         for _,bar in ipairs(bars) do bar:Hide() end
         if ns.hud then ns.hud:Hide() end
     end
@@ -1723,11 +1784,19 @@ local function playerAura(e,a,t,tracking)
                 if smash and not smash.live and left and left>0 and left<=10.5 then
                     local due=expires-start
                     smash.due,smash.times,smash.i,smash.offset=due,{due},1,0
-                    smash.period,smash.linked,smash.missed,smash.warned=51,true,nil,nil
+                    smash.period,smash.linked,smash.missed,smash.warned=ns.raidLogTimes[1304936].period,true,nil,nil
                     smash.linkUntil=due+1
                 end
             end
             local count=safe(a.applications)
+            if cue.id==1269603 and cue.instance then e.bleedInstance=cue.instance end
+            if cue.id==1269603 and type(count)=="number" and count>=2 and not cue.doubleBleed then
+                cue.doubleBleed=true
+                cue.override="2 STACKS • DEFENSIVE NOW"
+                cue.remindAt, cue.level=t,10
+                cue.voiceAt=nil
+                ns.sound(e.db,"defend",10,-1269603)
+            end
             cue.stacks=type(count)=="number" and count or nil
             cue.expiry=expires and expires>0 and expires-start or nil
             cue.untilTime=cue.expiry or math.huge
@@ -1746,6 +1815,10 @@ function ns.notePlayerDelta(e,delta,added)
         for i=1,#gone do
             local instance=safe(gone[i])
             if instance then
+                if e.bleedInstance==instance then
+                    e.bleedInstance=nil
+                    if e.wildPartner then e.bleedCleared=true;e.wake=true end
+                end
                 for _,cue in pairs(e.cues) do
                     if cue.instance==instance then cue.removed=true end
                 end
@@ -2120,7 +2193,12 @@ local function observe(ev,unit,id,castID,barID,reread)
             local at=now
             if from and from/1000>=start and from/1000<=GetTime() and (reread or GetTime()-from/1000<.5) then at=from/1000-start end
             local previous=row.last
-            engine:observe(spell,name,at,success,distinct)
+            local source
+            if not success and (spell==1292465 or spell==1293180 or spell==1288490) then
+                source=UnitGUID and safe(UnitGUID(unit))
+                if not source and unit:match("^boss%d+$") then source=unit end
+            end
+            engine:observe(spell,name,at,success,distinct,source)
             if not engine.lite and not success then
                 if engine.blindUnit==unit then engine.blindPending,engine.blindUnit=nil,nil end
                 if engine.castRetry then engine.castRetry[unit]=nil end
@@ -2730,7 +2808,10 @@ SLASH_EMBERFRAMERAIDSIGNALS1="/ers"
 SlashCmdList.EMBERFRAMERAIDSIGNALS=function(input)
     if not db or InCombatLockdown() or engine then return end
     local cmd,value=input:lower():match("^%s*(%S*)%s*(%S*)")
-    if cmd=="options" then ns.options(db,SlashCmdList.EMBERFRAMERAIDSIGNALS)
+    if cmd=="status" then
+        local version=C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addon,"Version")
+        print("Emberframe Raid Signals  "..(version or "").."  |  "..(db.guideMode or "full").."  |  Raid "..((db.enabled and db.raids~=false) and "ON" or "OFF").."  |  Audio "..(db.audio or "off"))
+    elseif cmd=="options" then ns.options(db,SlashCmdList.EMBERFRAMERAIDSIGNALS)
     elseif cmd=="kicks" then
         local a,b=value:match("^(%d+)/(%d+)$")
         a,b=tonumber(a),tonumber(b)

@@ -7,7 +7,7 @@ local raidUnits,partyUnits={},{}
 for i=1,40 do raidUnits[i]="raid"..i end
 for i=1,4 do partyUnits[i]="party"..i end
 ns.spacingBoss={[1084]=true,[3491]=true,[3486]=true,[3339]=true,[3483]=true}
-local markers={[1084]={65,40},[3349]={60,45},[3483]={30},[3486]={30}}
+local markers={[1084]={65,40},[3349]={85,65,45},[3483]={30},[3486]={30}}
 ns.spacingBoss[3487]=true
 ns.spacingBoss[3485]=true
 ns.spacingBoss[3488]=true
@@ -37,7 +37,7 @@ local function create(panel)
  local bg=f.health:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints();bg:SetColorTexture(.02,.03,.04,.89)
  f.title=label(f.health,-2)
  f.ticks={}
- for i=1,2 do
+ for i=1,3 do
     local x=f.health:CreateTexture(nil,"ARTWORK")
     x:SetSize(2,18);x:SetColorTexture(1,.75,.22,1);f.ticks[i]=x
  end
@@ -130,6 +130,7 @@ function ns.watch(e,t,panel,preview,call)
         end
     end
  elseif f.lastPct~=false then f.lastPct=false;f.health:Hide() end
+ if id==3349 and not preview then ns.chainDistance(e,t,call) end
  local c=e.call and e.call.expires>t and e.call
  -- Onyxia: keep the existing 10 yd safety margin throughout the air phase.
  local air=id==1084 and e.stage==2
@@ -138,7 +139,7 @@ function ns.watch(e,t,panel,preview,call)
     e.spreadGap,e.spreadUntil=gaps[e.pending.id],t+2.35
  end
  local gap=air and 10 or c and gaps[c.id] or (e.spreadUntil and t<e.spreadUntil and e.spreadGap)
- local hint=c and tips[c.id]
+ local hint=ns.wildHint(e,t) or (c and tips[c.id])
  for _,v in pairs(e.cues) do
     if v.untilTime>t then
         hint=tips[v.id] or hint

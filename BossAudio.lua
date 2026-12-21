@@ -105,7 +105,7 @@ local function prepare(db,s)
                     local row={rule=rule}
                     ns.timerSetup(row,role)
                     if row.timerVoice then
-                        local trigger,phase=selectTrigger(row.timerVoice)
+                        local trigger,phase=selectTrigger(row.triggerVoice or row.timerVoice)
                         local slot={trigger=trigger,phase=phase,file=ns.raidClip(db,row.timerVoice)}
                         if type(rule.id)=="number" then s.rules[rule.id]=slot end
                         for _,id in ipairs(ns.castVariants[rule.id] or {}) do s.rules[id]=slot end
@@ -187,7 +187,7 @@ local function caption(e,row,t,phase,eventID)
     elseif phase=="finish" then
         local order=ns.addCaptions[id]
         if order then action=order[e.role] or action end
-    elseif ns.addCaptions[id] then
+    elseif ns.addCaptions[id] and not rule.tactic then
         action="Watch for adds"
     end
     e.call={text=action,reason=title,id=id,level=3,at=t,expires=t+2.1,

@@ -94,7 +94,7 @@ effect(3490,1305343,"Shadow Pool","LEAVE THE SHADOW POOL","move",8,true)
 ns.calls[1295984]={"alert","PORTAL • Watch for imps",8}
 ns.calls[1295719]={"move","AVOID FIRE",6}
 ns.calls[1296016]={"alert","CHECK MARKS",6}
-ns.calls[1295687]={"alert","SLASH • Unmarked soak in front",5}
+ns.calls[1295687]={"alert","Front • Assigned soak only",5}
 -- Only actual player auras. Never assign a mark from the parent cast.
 effect(3488,1295704,"Mark of Doom","DOOM • Move >3 yd out","away",9)
 effect(3488,1295767,"Mark of Chaos","CHAOS • Take the Infernal out","away",8)
@@ -121,7 +121,8 @@ effect(3347,1289141,"Rip","Bleed • Check health","alert",4)
 effect(3347,1289133,"Mass Insect Swarm","Poison on you","alert",3)
 effect(3348,1315237,"Breath of Decay","Check breath stacks","alert",4)
 effect(3348,1270810,"Unstable Dream","Haste & mana boost","alert",1)
-effect(3349,1327369,"Fixate","Kite the spirit","kite",7)
+effect(3349,1327369,"Fixate","RUN AWAY","away",9)
+effect(3349,1269603,"Dire Laceration","BLEED • CALL FOR SWAP","swap",8)
 effect(3349,1269532,"Assimilation","Move out of pool","move",8,true)
 ns.aliases={[1286298]=1269555,[1286299]=1269555}
 ns.castVariants={
@@ -182,7 +183,7 @@ local trees=order(1250316,2,"trees",12,"Force of Nature","CLEAVE TREANTS","TREAN
 local horror=order(1315307,3,"horror",10,"Mist-Forgotten Horror","KILL HORROR","PULL HORROR AWAY","COVER ADD TANK")
 local wave=order(1294092,2,"wave",16,"Battalion reinforcements","CLEAVE ADDS","ADDS TO BOSS","COVER ADD TANK")
 local souls=order(1269555,4,"souls",10,"Fragmented Souls  •  Closest first","STUN / KILL SOULS","CONTROL SOULS","COVER SOUL TARGETS")
-local thorns=order(1334278,5,"brambles",9,"Crushing Bramble","STUN / KILL VINES","STUN BRAMBLES","HEAL TRAPPED ALLIES")
+local thorns=order(1334278,5,"brambles",9,"Crushing Bramble","KILL BRAMBLES NOW","KILL BRAMBLES NOW","HEAL TRAPPED ALLIES")
 local spirits=order(1269047,4,"spirit",7,"Wild Spirit  •  Stop before contact","KILL SPIRITS","SLOW SPIRITS","COVER FIXATE")
 local tears=order(1293400,2,"tears",12,"Corrupted Tears  •  Separate pools","CLEAVE TEARS","PICK UP TEARS","COVER TANK")
 ns.addCaptions={[trees.id]=trees,[horror.id]=horror,[souls.id]=souls,[tears.id]=tears}
@@ -367,7 +368,7 @@ local timerVoice={
  [1296416]="lightning",["Unstable Dream"]="dreams",[1270648]="burstsoon",[1315237]="frontsoon",
  [1334278]="brambles",[1331365]="disrupt",[1269047]="spirits",[1269045]="dream",
  [1269624]="poisonsoon",[1269150]="spreading",[1269585]="scream",[1269048]="pools",
- [1269603]="strike",[1269904]="spreading"
+ [1269603]="strike",[1269904]="spreading",[1269868]="away",[1268826]="spreading"
 }
 local supportOnly={
  [1302623]=true,[1293599]=true,[1292327]=true,[1298962]=true,[1292465]=true,[1292753]=true,
@@ -375,6 +376,7 @@ local supportOnly={
  ["Shadow Bolt"]=true,[1269404]=true,[1269603]=true,
 }
 local prompts={
+ [1269904]="CHAIN LIGHTNING • SPREAD",
  ["Claw wave"]="BEAR SOON • Bear before druids",["Talon wave"]="DRUIDS SOON • Watch platforms",
  [1289916]="CYCLONE SOON • Dodge both ways",[1286043]="PRISMATIC SOON",
  [1293889]="CRYSTALLIZE SOON • Prepare burst",
@@ -393,8 +395,9 @@ function ns.timerSetup(row,role)
     local rule=row.rule
     local id=rule.id
     if role=="DAMAGER" and supportOnly[id] then return end
-    if role=="TANK" and (id==1258572 or id==1315237) then return end
-    row.timerVoice=timerVoice[id]
+    local voices=rule.tactic and ns.tacticVoices[id]
+    row.timerVoice=voices and (voices[role] or voices[1]) or timerVoice[id]
+    row.triggerVoice=voices and timerVoice[id] or nil
     if not row.timerVoice then return end
     row.timerLead=leads[id] or 3
     local text=prompts[id] or ns.raidHints[id] or (rule.title.." • Soon")
@@ -403,6 +406,7 @@ function ns.timerSetup(row,role)
         elseif role=="HEALER" then text="PASSION NOVA • Prepare group heals" end
     end
     if id==1322304 and role=="TANK" then text="CRYSTAL BREAKER • Back to wall" end
+    if rule.tactic then text=rule[role] or rule.action end
     row.timerText=text
     row.timerEstimate="~ "..text
 end
